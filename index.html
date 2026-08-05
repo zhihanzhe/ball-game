@@ -98,7 +98,8 @@
         </div>
     </div>
     <div id="gameover-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:10; flex-direction:column; justify-content:center; align-items:center;">
-        <h1 style="color:#ff4444; font-family:Arial,sans-serif; font-size:52px; margin:0 0 30px 0; text-shadow:0 0 20px #ff0000;">GAME OVER</h1>
+        <h1 style="color:#ff4444; font-family:Arial,sans-serif; font-size:52px; margin:0 0 12px 0; text-shadow:0 0 20px #ff0000;">GAME OVER</h1>
+        <p id="gameover-best" style="display:none; color:#ffdd44; font-family:Arial,sans-serif; font-size:16px; margin:0 0 22px 0; text-shadow:0 0 12px #ff8800;"></p>
         <button id="restart-btn" style="padding:14px 48px; font-size:22px; background:#ff4444; color:#fff; border:none; border-radius:8px; cursor:pointer; letter-spacing:2px;">重新开始</button>
         <div style="display:flex; gap:14px; margin-top:14px;">
             <button id="resume-btn" style="padding:10px 32px; font-size:15px; background:#ffaa00; color:#000; border:none; border-radius:6px; cursor:pointer; letter-spacing:1px; font-weight:bold;">继续</button>
@@ -113,7 +114,8 @@
     <!-- 胜利弹窗 -->
     <div id="win-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:15; flex-direction:column; justify-content:center; align-items:center;">
         <h1 id="win-title" style="color:#ffdd44; font-family:Arial,sans-serif; font-size:54px; margin:0 0 12px 0; text-shadow:0 0 25px #ffdd44, 0 0 50px #ff8800;">YOU WIN!</h1>
-        <p id="win-msg" style="color:#ccc; font-family:Arial,sans-serif; font-size:18px; margin:0 0 30px 0;">你跃入了黑洞！</p>
+        <p id="win-msg" style="color:#ccc; font-family:Arial,sans-serif; font-size:18px; margin:0 0 10px 0;">你跃入了黑洞！</p>
+        <p id="win-best" style="display:none; color:#ffdd44; font-family:Arial,sans-serif; font-size:15px; margin:0 0 24px 0; text-shadow:0 0 10px #ff8800;"></p>
         <button id="win-restart-btn" style="padding:14px 48px; font-size:22px; background:#ffaa00; color:#000; border:none; border-radius:8px; cursor:pointer; letter-spacing:2px; font-weight:bold;">下一关</button>
         <button id="win-select-btn" style="margin-top:14px; padding:10px 32px; font-size:15px; background:transparent; color:rgba(255,255,255,0.5); border:1px solid rgba(255,255,255,0.2); border-radius:6px; cursor:pointer; letter-spacing:1px;">返回选关</button>
     </div>
@@ -145,6 +147,7 @@
     <div id="level-display" style="position:fixed; top:22px; left:28px; z-index:5; pointer-events:none; font-family:'Arial Black',Arial,sans-serif;">
         <div id="level-name" style="font-size:22px; font-weight:900; color:#fff; text-shadow:0 0 10px #ff8cfd, 0 0 22px #8b5cf6; transition:opacity 0.4s;"></div>
         <div id="level-sub" style="font-size:12px; font-weight:700; color:rgba(255,255,255,0.5); text-shadow:0 0 6px #8b5cf6; margin-top:-1px; transition:opacity 0.4s;"></div>
+        <div id="coin-display" style="font-size:16px; font-weight:900; color:#ffd34d; text-shadow:0 0 8px #ffaa00, 0 0 18px #cc7700; margin-top:2px; transition:opacity 0.4s;">🪙 0</div>
     </div>
 
     <!-- 开局提示 -->
@@ -486,6 +489,13 @@
             }
         } catch (_) { /* localStorage 不可用 */ }
 
+        // 每关最佳距离记录（{关卡索引: 距离}）
+        let bestDistByLevel = {};
+        try {
+            const savedBest = localStorage.getItem('ball-game-best');
+            if (savedBest !== null) bestDistByLevel = JSON.parse(savedBest) || {};
+        } catch (_) {}
+
         // === 关卡选择卡片（绑定静态HTML元素） ===
         const cardGlowColors = ['#ff8cfd', '#5cd4ff', '#fff040', '#8b5cf6', '#ff8800'];
         const lvCards = [];
@@ -497,16 +507,31 @@
                 const numEl  = card.querySelector('.lv-num');
                 const nameEl = card.querySelector('.lv-name');
                 const infoEl = card.querySelector('.lv-info');
+                infoEl.dataset.origin = infoEl.innerHTML;  // 保存原描述文本，用于追加最佳距离
                 card.addEventListener('mouseenter', () => {
                     if (i > maxUnlockedLevel) return;
                     card.style.borderColor = '#fff';
                     card.style.boxShadow = '0 0 30px ' + glow + 'aa, 0 0 60px ' + glow + '44, inset 0 0 20px ' + glow + '22';
                 });
                 card.addEventListener('mouseleave', () => { refreshCardLock(i); });
-                card.addEventListener('click', () => { if (i <= maxUnlockedLevel) startLevel(i); });
+                card.addEventListener('click', () => {
+                    if (i <= maxUnlockedLevel) {
+                        playUiSound('click');
+                        startLevel(i);
+                    }
+                });
                 lvCards.push({ el: card, glow, numEl, nameEl, infoEl, lockEl });
             });
         })();
+
+        // 卡片追加每关最佳距离（无记录时不显示）
+        function refreshBestDisplay(i) {
+            const c = lvCards[i];
+            if (!c || !c.infoEl) return;
+            const origin = c.infoEl.dataset.origin || '';
+            const best = bestDistByLevel[i] || 0;
+            c.infoEl.innerHTML = origin + (best > 0 ? '<br><span style="color:#ffd34d;">最佳 ' + best.toFixed(1) + ' m</span>' : '');
+        }
 
         function refreshCardLock(i) {
             const c = lvCards[i];
@@ -541,15 +566,42 @@
             }
         }
 
-        // 初始化卡片锁定状态
-        for (let i = 0; i < totalLevels; i++) refreshCardLock(i);
+        // 保存本关最佳距离（返回是否新纪录）；距离单调递增，取当前 plankGroup.position.z
+        function saveBestIfNeeded() {
+            const dist = Math.max(0, plankGroup.position.z);
+            if (dist <= 0) return false;
+            const prev = bestDistByLevel[currentLevel] || 0;
+            if (dist > prev + 0.05) {  // 0.05 容差，避免浮点抖动重复写入
+                bestDistByLevel[currentLevel] = dist;
+                try { localStorage.setItem('ball-game-best', JSON.stringify(bestDistByLevel)); } catch (_) {}
+                try { window.__telemetry.track('best_distance', { level: currentLevel, dist, is_new: true }); } catch (_) {}
+                return true;
+            }
+            return false;
+        }
+
+        // 死亡后展示最佳距离（含新纪录提示 + 死亡音效）
+        function showGameOverStats() {
+            const newBest = saveBestIfNeeded();
+            const best = bestDistByLevel[currentLevel] || 0;
+            const bestEl = document.getElementById('gameover-best');
+            bestEl.style.display = 'block';
+            bestEl.textContent = '最佳 ' + best.toFixed(1) + ' m' + (newBest ? ' · 新纪录！' : '');
+            playUiSound('death');
+        }
+
+        // 初始化卡片锁定状态与最佳距离
+        for (let i = 0; i < totalLevels; i++) { refreshCardLock(i); refreshBestDisplay(i); }
 
         // 重置进度按钮
         document.getElementById('reset-progress-btn').addEventListener('click', () => {
             if (confirm('确定要重置所有关卡进度吗？此操作不可撤销。')) {
                 maxUnlockedLevel = 0;
+                bestDistByLevel = {};
                 try { localStorage.removeItem('ball-game-progress'); } catch (_) {}
-                for (let i = 0; i < totalLevels; i++) refreshCardLock(i);
+                try { localStorage.removeItem('ball-game-best'); } catch (_) {}
+                for (let i = 0; i < totalLevels; i++) { refreshCardLock(i); refreshBestDisplay(i); }
+                playUiSound('click');
             }
         });
 
@@ -883,6 +935,62 @@
             audioBeatIdx++;
         }
 
+        // === UI 音效（WebAudio 合成，经 masterGain 输出，随静音联动） ===
+        function playUiSound(name) {
+            if (!ensureAudioCtx()) return;
+            const now = audioCtx.currentTime;
+            // 通用包络振荡器（f1=0 表示恒定频率，delay 用于音阶序列）
+            const mkOsc = (type, f0, f1, dur, vol, delay) => {
+                const t0 = now + (delay || 0);
+                const osc = audioCtx.createOscillator();
+                const g = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(f0, t0);
+                if (f1 && f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+                g.gain.setValueAtTime(vol, t0);
+                g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                osc.connect(g); g.connect(masterGain);
+                osc.start(t0); osc.stop(t0 + dur + 0.02);
+            };
+            switch (name) {
+                case 'click':   mkOsc('square', 700, 500, 0.05, 0.08); break;
+                case 'back':    mkOsc('square', 420, 300, 0.08, 0.08); break;
+                case 'mute':    mkOsc('square', 900, 700, 0.04, 0.06); break;
+                case 'pause':   mkOsc('sine', 660, 440, 0.07, 0.1); break;
+                case 'unpause': mkOsc('sine', 440, 660, 0.07, 0.1); break;
+                case 'coin': {
+                    mkOsc('sine', 1568, 2093, 0.09, 0.12);
+                    mkOsc('sine', 2093, 0, 0.06, 0.05, 0.05);  // 高八度泛音点缀
+                    break;
+                }
+                case 'death': {
+                    mkOsc('sawtooth', 200, 55, 0.5, 0.12);  // 下坠音
+                    // 白噪短爆增强冲击感
+                    const bufLen = Math.floor(audioCtx.sampleRate * 0.12);
+                    const nBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+                    const nd = nBuf.getChannelData(0);
+                    for (let i = 0; i < bufLen; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / bufLen);
+                    const ns = audioCtx.createBufferSource();
+                    const ng = audioCtx.createGain();
+                    ns.buffer = nBuf;
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'lowpass'; filter.frequency.value = 1200;
+                    ng.gain.setValueAtTime(0.15, now);
+                    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    ns.connect(filter); filter.connect(ng); ng.connect(masterGain);
+                    ns.start(now); ns.stop(now + 0.12);
+                    break;
+                }
+                case 'win': {  // C5-E5-G5 上行琶音
+                    const notes = [523.25, 659.25, 783.99];
+                    for (let i = 0; i < notes.length; i++) {
+                        mkOsc('sine', notes[i], 0, 0.12, 0.1, i * 0.11);
+                    }
+                    break;
+                }
+            }
+        }
+
 
         function startLevel(n) {
             currentLevel = n;
@@ -942,6 +1050,15 @@
             targetDistance = null;
             tarDistEl.textContent = '目标 ??? m';
             curDistEl.textContent = '0.0 m';
+            // 离场兜底记录最佳距离并刷新卡片
+            saveBestIfNeeded();
+            for (let i = 0; i < totalLevels; i++) refreshBestDisplay(i);
+            coinCount = 0;
+            coinDisplayEl.textContent = '🪙 0';
+            clearCoins();
+            // 相机归位
+            camera.position.x = 0;
+            camera.lookAt(0, 0, -10);
             boostAccum = 0;
             resumeInvincibleUntil = 0;
             bstMat.opacity = 0;
@@ -953,6 +1070,8 @@
             for (let i = 0; i < trailMax; i++) { trailData[i].life = 0; }
             trailNextIdx = 0;
             trailSpawnTimer = 0;
+            for (let i = 0; i < coinBurstMax; i++) { cbData[i].life = 0; cbPositions[i * 3 + 1] = -999; }
+            cbNextIdx = 0;
             explosionPoints.visible = false;
             explosionVelocities.length = 0;
             for (let i = 0; i < explosionCount; i++) {
@@ -1007,6 +1126,65 @@
         scene.add(plankGroup);
 
         const plankPool = [];
+
+        // === 金币收集物系统 ===
+        // 金币挂在独立的 coinGroup 上（与 plankGroup 同步滚动、同步归零，局部 z 与木板对齐）
+        const coinGroup = new THREE.Group();
+        scene.add(coinGroup);
+        const coinGeo = new THREE.SphereGeometry(0.25, isMobile ? 10 : 16, isMobile ? 10 : 16);
+        const coinMat = new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95 });
+        const coinPool = [];
+        const activeCoins = [];
+        const coinY = plankTopY + 0.85;   // 悬浮于板顶上方 0.85（球体扫掠路径内）
+        const coinLineSpacing = 0.55;     // 串内金币间距（Z 向）
+        let coinCount = 0;
+        const coinDisplayEl = document.getElementById('coin-display');
+
+        function getCoin() {
+            const c = coinPool.pop();
+            if (c) return c;
+            return new THREE.Mesh(coinGeo, coinMat);
+        }
+
+        // 在段落中心 z 生成一串金币（仅全宽板；节拍驱动段间距时生成概率更高）
+        function spawnCoinLine(zCenter) {
+            const beatDriven = audioReady && beatTimes.length >= 2;
+            const prob = beatDriven ? 0.75 : 0.55;
+            if (Math.random() >= prob) return;
+            const n = 2 + Math.floor(Math.random() * 2);  // 2~3 枚
+            for (let i = 0; i < n; i++) {
+                const c = getCoin();
+                c.position.set(0, coinY, zCenter + (i - (n - 1) / 2) * coinLineSpacing);
+                c.rotation.set(0, Math.random() * Math.PI * 2, 0);
+                c.visible = true;
+                coinGroup.add(c);
+                activeCoins.push(c);
+            }
+        }
+
+        // 回收滑过相机后的金币（仿 recyclePlanks）
+        function recycleCoins(maxWorldZ) {
+            for (let i = activeCoins.length - 1; i >= 0; i--) {
+                const c = activeCoins[i];
+                if (c.position.z + coinGroup.position.z > maxWorldZ) {
+                    coinGroup.remove(c);
+                    c.visible = false;
+                    activeCoins.splice(i, 1);
+                    coinPool.push(c);
+                }
+            }
+        }
+
+        // 清空全部金币（restart / 返回选关）
+        function clearCoins() {
+            for (const c of activeCoins) {
+                coinGroup.remove(c);
+                c.visible = false;
+                coinPool.push(c);
+            }
+            activeCoins.length = 0;
+            coinGroup.position.z = 0;
+        }
 
         // 路径连通性保证
         let safeColor = null;            // 当前长直轨道颜色（玩家应处于的颜色）
@@ -1192,10 +1370,13 @@
                     const non4 = allowed.filter(t => t !== 4);
                     type = non4[Math.floor(Math.random() * non4.length)];
                 }
-                if (type === 1) nextSegZ -= addType1(nextSegZ);
-                else if (type === 2) nextSegZ -= addType2(nextSegZ);
-                else if (type === 3) nextSegZ -= addType3(nextSegZ);
-                else nextSegZ -= addType4(nextSegZ);
+                const zStart = nextSegZ;
+                if (type === 1) nextSegZ -= addType1(zStart);
+                else if (type === 2) nextSegZ -= addType2(zStart);
+                else if (type === 3) nextSegZ -= addType3(zStart);
+                else nextSegZ -= addType4(zStart);
+                // 全宽板（类型1/4）上按节拍概率生成金币串
+                if (type === 1 || type === 4) spawnCoinLine(zStart - segLen / 2);
             }
         }
 
@@ -1291,6 +1472,7 @@
             document.getElementById('pause-overlay').style.display = paused ? 'flex' : 'none';
             if (bgmEl) { if (paused) bgmEl.pause(); else bgmEl.play().catch(function(){}); }
             if (!paused) lastFrameTime = performance.now();  // 恢复时重置，避免 dt 突跳
+            playUiSound(paused ? 'pause' : 'unpause');
         }
 
         // 静音切换（M 键 / 右下角按钮）
@@ -1300,6 +1482,7 @@
             if (bgmEl) bgmEl.muted = muted;
             if (masterGain) masterGain.gain.value = muted ? 0 : 1;
             document.getElementById('mute-btn').textContent = muted ? '🔇' : '🔊';
+            playUiSound('mute');
         }
         document.getElementById('mute-btn').addEventListener('click', toggleMute);
         if (bgmEl) bgmEl.muted = muted;
@@ -1522,6 +1705,8 @@
             explosionGeo.attributes.position.needsUpdate = true;
             explosionGeo.attributes.color.needsUpdate = true;
             explosionPoints.visible = true;
+            // 记录最佳距离 + 死亡音效
+            showGameOverStats();
         }
 
         function nextLevel() {
@@ -1558,6 +1743,12 @@
             curDistEl.textContent = '0.0 m';
             targetDistance = null;
             tarDistEl.textContent = '目标 ??? m';
+            // 金币计数归零
+            coinCount = 0;
+            coinDisplayEl.textContent = '🪙 0';
+            // 相机归位
+            camera.position.x = 0;
+            camera.lookAt(0, 0, -10);
             // 爆炸粒子隐藏
             explosionPoints.visible = false;
             explosionVelocities.length = 0;
@@ -1595,6 +1786,8 @@
             for (let i = 0; i < trailMax; i++) { trailData[i].life = 0; }
             trailNextIdx = 0;
             trailSpawnTimer = 0;
+            for (let i = 0; i < coinBurstMax; i++) { cbData[i].life = 0; cbPositions[i * 3 + 1] = -999; }
+            cbNextIdx = 0;
             try {
                 sphere.material.color.copy(origBallColor);
                 currentBallColor.copy(origBallColor);
@@ -1633,6 +1826,7 @@
                 plankGroup.remove(child);
             }
             plankPool.length = 0;
+            clearCoins();
             blackHoleMesh = null;
             blackHoleData.pointMesh = null;
             blackHoleSpawned = false;
@@ -1697,15 +1891,17 @@
             }, 1000);
         }
 
-        document.getElementById('restart-btn').addEventListener('click', restartGame);
-        document.getElementById('resume-btn').addEventListener('click', showAd);
+        document.getElementById('restart-btn').addEventListener('click', () => { playUiSound('click'); restartGame(); });
+        document.getElementById('resume-btn').addEventListener('click', () => { playUiSound('click'); showAd(); });
         document.getElementById('go-select-btn').addEventListener('click', () => {
             if (adTimer) { clearInterval(adTimer); adTimer = null; }
             document.getElementById('ad-overlay').style.display = 'none';
+            playUiSound('back');
             showLevelSelect();
         });
-        document.getElementById('win-select-btn').addEventListener('click', showLevelSelect);
+        document.getElementById('win-select-btn').addEventListener('click', () => { playUiSound('back'); showLevelSelect(); });
         document.getElementById('win-restart-btn').addEventListener('click', () => {
+            playUiSound('click');
             if (currentLevel < totalLevels - 1) {
                 nextLevel();
             } else {
@@ -1909,6 +2105,55 @@
             debrisGeo.attributes.color.needsUpdate = true;
         }
 
+        // === 金币收集爆发粒子系统（金色星光，短生命周期） ===
+        const coinBurstMax = isMobile ? 8 : 14;
+        const cbPositions = new Float32Array(coinBurstMax * 3);
+        const cbColors    = new Float32Array(coinBurstMax * 3);
+        const cbData = [];
+        for (let i = 0; i < coinBurstMax; i++) {
+            cbPositions[i * 3] = 0;
+            cbPositions[i * 3 + 1] = -999;
+            cbPositions[i * 3 + 2] = 0;
+            cbColors[i * 3] = 1; cbColors[i * 3 + 1] = 1; cbColors[i * 3 + 2] = 1;
+            cbData.push({ vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0 });
+        }
+        const cbGeo = new THREE.BufferGeometry();
+        cbGeo.setAttribute('position', new THREE.BufferAttribute(cbPositions, 3));
+        cbGeo.setAttribute('color',    new THREE.BufferAttribute(cbColors, 3));
+        const cbMat = new THREE.PointsMaterial({
+            size: 0.12,
+            vertexColors: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            transparent: true,
+            opacity: 1,
+        });
+        const cbPoints = new THREE.Points(cbGeo, cbMat);
+        cbPoints.renderOrder = 3;
+        scene.add(cbPoints);
+        let cbNextIdx = 0;
+
+        function spawnCoinBurst(x, y, z) {
+            for (let i = 0; i < coinBurstMax; i++) {
+                const idx = cbNextIdx;
+                cbNextIdx = (cbNextIdx + 1) % coinBurstMax;
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 0.8 + Math.random() * 2.2;
+                const d = cbData[idx];
+                d.vx = Math.cos(angle) * spd;
+                d.vy = 1.5 + Math.random() * 2.5;
+                d.vz = Math.sin(angle) * spd * 0.5;
+                d.life = 0.001;
+                d.maxLife = 0.45;
+                cbPositions[idx * 3]     = x;
+                cbPositions[idx * 3 + 1] = y;
+                cbPositions[idx * 3 + 2] = z;
+                cbColors[idx * 3] = 1; cbColors[idx * 3 + 1] = 0.83; cbColors[idx * 3 + 2] = 0.3;
+            }
+            cbGeo.attributes.position.needsUpdate = true;
+            cbGeo.attributes.color.needsUpdate = true;
+        }
+
         // === 加速拖影粒子系统 ===
         const trailMax = isMobile ? 80 : 200;
         const trailPositions = new Float32Array(trailMax * 3);
@@ -2085,7 +2330,9 @@
             if (gameStarted && !gameOver && !falling && !gameWon) {
                 // 轨道滚动
                 plankGroup.position.z += effectiveVelZ * dt;
+                coinGroup.position.z += effectiveVelZ * dt;  // 金币随轨道同步滚动
                 recyclePlanks(5);
+                recycleCoins(5);
                 ensureSegments();
 
                 // 弹跳（相位累加，使用动态节拍间距）
@@ -2101,6 +2348,10 @@
 
                 // 球X轴平滑跟随鼠标
                 sphere.position.x += (targetBallX - sphere.position.x) * (1 - Math.pow(0.85, dt60));
+
+                // 相机轻微跟随（球横向移动时平滑回中，帧率无关；不影响屏幕比例式鼠标映射）
+                camera.position.x += (sphere.position.x - camera.position.x) * (1 - Math.pow(0.02, dt));
+                camera.lookAt(camera.position.x * 0.75, 0, -10);
 
                 // 球体弹跳 + 自转
                 sphere.rotation.y += 0.005 * dt60;
@@ -2193,6 +2444,27 @@
                     }
                 }
 
+                // 金币收集判定（球体扫掠经过时吸附）+ 旋转动画
+                for (let i = activeCoins.length - 1; i >= 0; i--) {
+                    const c = activeCoins[i];
+                    const worldZ = c.position.z + coinGroup.position.z;
+                    if (Math.abs(worldZ) < 0.55 &&
+                        Math.abs(sphere.position.x - c.position.x) < 0.9 &&
+                        Math.abs(sphere.position.y - c.position.y) < 1.35) {
+                        coinGroup.remove(c);
+                        c.visible = false;
+                        activeCoins.splice(i, 1);
+                        coinPool.push(c);
+                        coinCount++;
+                        coinDisplayEl.textContent = '🪙 ' + coinCount;
+                        spawnCoinBurst(sphere.position.x, sphere.position.y, 0);
+                        playUiSound('coin');
+                        try { window.__telemetry.track('coin_collect', { level: currentLevel, coins: coinCount }); } catch (_) {}
+                    } else {
+                        c.rotation.y += dt * 3;
+                    }
+                }
+
                 // 超出轨道边缘 → 0.3秒宽限（线框闪红警告），超时仍出界才掉落（复活无敌时间内跳过）
                 if (Math.abs(sphere.position.x) > trackEdge && performance.now() >= resumeInvincibleUntil) {
                     edgeTime += dt;
@@ -2229,7 +2501,9 @@
 
                 // 轨道继续滚动（保持视觉连贯）
                 plankGroup.position.z += effectiveVelZ * dt;
+                coinGroup.position.z += effectiveVelZ * dt;
                 recyclePlanks(5);
+                recycleCoins(5);
                 ensureSegments();
 
                 // 1秒后弹出GameOver
@@ -2237,6 +2511,7 @@
                     gameOver = true;
                     try { window.__telemetry.track('death', { death_type: 'fall_off_edge', distance: plankGroup.position.z }); } catch (_) {}
                     hideCombo();
+                    showGameOverStats();
                     document.getElementById('gameover-overlay').style.display = 'flex';
                 }
             }
@@ -2316,6 +2591,12 @@
                         ? '你征服了全部' + totalLevels + '个关卡！'
                         : '第' + (currentLevel + 1) + '关 · ' + levels[currentLevel].name + ' 通关！';
                     document.getElementById('win-restart-btn').textContent = isFinal ? '从头开始' : '下一关';
+                    // 记录最佳距离 + 通关统计 + 胜利音效
+                    const newBest = saveBestIfNeeded();
+                    const winBestEl = document.getElementById('win-best');
+                    winBestEl.style.display = 'block';
+                    winBestEl.textContent = '通关 ' + plankGroup.position.z.toFixed(1) + ' m · 金币 ' + coinCount + (newBest ? ' · 新纪录！' : '');
+                    playUiSound('win');
                     document.getElementById('win-overlay').style.display = 'flex';
                 }
 
@@ -2426,6 +2707,32 @@
             if (trDirty) {
                 trailGeo.attributes.position.needsUpdate = true;
                 trailGeo.attributes.color.needsUpdate = true;
+            }
+            // 金币爆发粒子更新
+            let cbDirty = false;
+            for (let i = 0; i < coinBurstMax; i++) {
+                const d = cbData[i];
+                if (d.life > 0) {
+                    d.life += dt;
+                    const t = Math.min(d.life / d.maxLife, 1);
+                    if (t >= 1) {
+                        d.life = 0;
+                        cbPositions[i * 3 + 1] = -999;
+                    } else {
+                        cbPositions[i * 3]     += d.vx * dt;
+                        cbPositions[i * 3 + 1] += d.vy * dt;
+                        cbPositions[i * 3 + 2] += d.vz * dt;
+                        const fade = 1 - t;
+                        cbColors[i * 3] = fade;
+                        cbColors[i * 3 + 1] = fade * 0.83;
+                        cbColors[i * 3 + 2] = fade * 0.3;
+                    }
+                    cbDirty = true;
+                }
+            }
+            if (cbDirty) {
+                cbGeo.attributes.position.needsUpdate = true;
+                cbGeo.attributes.color.needsUpdate = true;
             }
 
             // 木板下陷弹簧

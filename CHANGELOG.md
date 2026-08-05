@@ -7,6 +7,25 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-08-05
+
+参考 GitHub 同类球类游戏项目（marble-mouse、BallJumper、endless-runner 系列等）完善游戏
+
+### 新增
+
+- 每关最高分记录：最佳距离持久化到 localStorage（`ball-game-best`），选关卡片展示每关最佳成绩，死亡/过关时显示「新纪录！」提示，重置进度时一并清除
+- 金币收集物系统：全宽木板（类型1/4）上按节拍概率生成 2~3 枚金币串，球体扫掠经过时收集，带金色爆发粒子、合成音效与 HUD 计数，通关统计展示收集数量
+- UI 音效：按钮点击、返回、暂停/恢复、静音、死亡、过关、金币收集均带 WebAudio 合成音效，经 masterGain 总线随静音按钮联动
+- 相机轻微跟随：球横向移动时相机平滑跟随回中（帧率无关），增强沉浸感；屏幕比例式鼠标/触摸映射不受影响
+
+### 变更
+
+- 新增遥测事件：`coin_collect`、`best_distance`
+
+### 修复
+
+- 金币/粒子池在重启与返回选关时正确回收，不残留旧对象
+
 ## [1.1.2] - 2026-07-23
 
 ### 修复
@@ -70,7 +89,8 @@
 - 跨设备兼容：采用 IIFE 格式 + JS 内联，手机/电脑均可直接打开即玩
 - 手机端渲染问题：关卡卡片改为静态 HTML，脚本移至 body 末尾
 
-[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/zhihanzhe/ball-game/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/zhihanzhe/ball-game/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/zhihanzhe/ball-game/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/zhihanzhe/ball-game/compare/v1.0.0...v1.1.0
