@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-08-05
+
+### 新增
+
+- 金币奖惩机制（与连击系统打通）：
+  - 奖励：收集 1 枚金币计 1 次连击（`triggerCombo`），成为通关提速手段——黑洞可提前刷出
+  - 惩罚：一串金币（2~3 枚）一枚未收集时扣 2 连击（最低 0），连击区红色「漏币 -N」提示 + 低鸣音效；吃到任意 1 枚即免罚（按串判定）
+  - 生成规则扩展：金币不再仅限全宽板中线，类型 2/3 方块板在「当前应踩的安全色块」上方按较低概率生成（引导玩家走正确颜色）；窄板固定 2 枚避免串伸出段外
+- 新增遥测事件：`coin_line_missed`
+
+### 变更
+
+- `triggerCombo()` 重置连击文字颜色为白色（清除漏币惩罚的红色残留）
+
 ## [1.2.0] - 2026-08-05
 
 参考 GitHub 同类球类游戏项目（marble-mouse、BallJumper、endless-runner 系列等）完善游戏
@@ -89,7 +103,8 @@
 - 跨设备兼容：采用 IIFE 格式 + JS 内联，手机/电脑均可直接打开即玩
 - 手机端渲染问题：关卡卡片改为静态 HTML，脚本移至 body 末尾
 
-[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/zhihanzhe/ball-game/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/zhihanzhe/ball-game/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/zhihanzhe/ball-game/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/zhihanzhe/ball-game/compare/v1.1.0...v1.1.1

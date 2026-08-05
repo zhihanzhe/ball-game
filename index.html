@@ -963,6 +963,7 @@
                     mkOsc('sine', 2093, 0, 0.06, 0.05, 0.05);  // 高八度泛音点缀
                     break;
                 }
+                case 'miss': mkOsc('square', 300, 150, 0.15, 0.08); break;  // 漏串扣连击提示音
                 case 'death': {
                     mkOsc('sawtooth', 200, 55, 0.5, 0.12);  // 下坠音
                     // 白噪短爆增强冲击感
@@ -1146,15 +1147,23 @@
             return new THREE.Mesh(coinGeo, coinMat);
         }
 
-        // 在段落中心 z 生成一串金币（仅全宽板；节拍驱动段间距时生成概率更高）
-        function spawnCoinLine(zCenter) {
+        // 在段落中心 z、指定 x 生成一串金币
+        // isNarrow=true：类型2/3 安全色块上（固定2枚避免串伸出段外）；否则全宽板中线（2~3枚）
+        // 每串分配 lineId 计入 coinLineStats，用于漏串惩罚判定（整串未收集 → 扣连击）
+        let coinLineSeq = 0;
+        const coinLineStats = new Map();   // lineId -> { remaining, collected }
+
+        function spawnCoinLine(zCenter, x, isNarrow) {
             const beatDriven = audioReady && beatTimes.length >= 2;
-            const prob = beatDriven ? 0.75 : 0.55;
+            const prob = beatDriven ? (isNarrow ? 0.45 : 0.75) : (isNarrow ? 0.3 : 0.55);
             if (Math.random() >= prob) return;
-            const n = 2 + Math.floor(Math.random() * 2);  // 2~3 枚
+            const n = isNarrow ? 2 : 2 + Math.floor(Math.random() * 2);
+            const lineId = coinLineSeq++;
+            coinLineStats.set(lineId, { remaining: n, collected: 0 });
             for (let i = 0; i < n; i++) {
                 const c = getCoin();
-                c.position.set(0, coinY, zCenter + (i - (n - 1) / 2) * coinLineSpacing);
+                c.userData.lineId = lineId;
+                c.position.set(x, coinY, zCenter + (i - (n - 1) / 2) * coinLineSpacing);
                 c.rotation.set(0, Math.random() * Math.PI * 2, 0);
                 c.visible = true;
                 coinGroup.add(c);
@@ -1162,17 +1171,41 @@
             }
         }
 
-        // 回收滑过相机后的金币（仿 recyclePlanks）
+        // 回收滑过相机后的金币（仿 recyclePlanks）；整串未收集 → 漏串惩罚
         function recycleCoins(maxWorldZ) {
             for (let i = activeCoins.length - 1; i >= 0; i--) {
                 const c = activeCoins[i];
                 if (c.position.z + coinGroup.position.z > maxWorldZ) {
+                    const st = coinLineStats.get(c.userData.lineId);
+                    if (st) {
+                        st.remaining--;
+                        if (st.remaining <= 0) {
+                            if (st.collected === 0) applyCoinPenalty();  // 一串全漏 → 扣连击
+                            coinLineStats.delete(c.userData.lineId);
+                        }
+                    }
                     coinGroup.remove(c);
                     c.visible = false;
                     activeCoins.splice(i, 1);
                     coinPool.push(c);
                 }
             }
+        }
+
+        // 漏掉一整串金币：扣 2 连击（最低 0），连击区红色「漏币」反馈 + 合成音效
+        function applyCoinPenalty() {
+            if (comboCount <= 0) return;
+            const loss = Math.min(2, comboCount);
+            comboCount -= loss;
+            comboCountEl.textContent = 'x' + comboCount;
+            comboTextEl.textContent = '漏币 -' + loss;
+            comboTextEl.style.color = '#ff6666';
+            comboTextEl.style.textShadow = '0 0 12px #ff0000, 0 0 28px #ff0000';
+            comboTextEl.style.opacity = '1';
+            comboCountEl.style.opacity = '1';
+            comboLife = comboMaxLife;
+            playUiSound('miss');
+            try { window.__telemetry.track('coin_line_missed', { level: currentLevel, combo: comboCount }); } catch (_) {}
         }
 
         // 清空全部金币（restart / 返回选关）
@@ -1184,6 +1217,7 @@
             }
             activeCoins.length = 0;
             coinGroup.position.z = 0;
+            coinLineStats.clear();
         }
 
         // 路径连通性保证
@@ -1299,6 +1333,7 @@
         function addType2(zStart) {
             segmentsGenerated++;
             const colors = shuffle(allColors);
+            let safeX = null;
             for (let i = 0; i < 3; i++) {
                 const x = (i - 1) * (t2_xWidth + t2_xGap);
                 const p = createPlank(t2_xWidth, x, colors[i], 2);
@@ -1306,7 +1341,10 @@
                 plankGroup.add(p);
                 plankPool.push(p);
                 addArrowOverlay(p, t2_xWidth, colors[i]);
+                if (colors[i].equals(safeColor)) safeX = x;
             }
+            // 金币生成在安全色块上方：引导玩家踩正确颜色，收集 + 连击（漏串则扣连击）
+            if (safeX !== null) spawnCoinLine(zStart - segLen / 2, safeX, true);
             return currentSegTotal;
         }
 
@@ -1321,6 +1359,7 @@
             } else {
                 colors = shuffle(allColors).slice(0, 2);
             }
+            let safeX = null;
             for (let i = 0; i < 2; i++) {
                 const x = (i - 0.5) * (t3_xWidth + t3_xGap);
                 const p = createPlank(t3_xWidth, x, colors[i], 3);
@@ -1328,7 +1367,10 @@
                 plankGroup.add(p);
                 plankPool.push(p);
                 addArrowOverlay(p, t3_xWidth, colors[i]);
+                if (safeColor && colors[i].equals(safeColor)) safeX = x;
             }
+            // 金币生成在安全色块上方（无 safeColor 时跳过）
+            if (safeX !== null) spawnCoinLine(zStart - segLen / 2, safeX, true);
             return currentSegTotal;
         }
 
@@ -1375,8 +1417,8 @@
                 else if (type === 2) nextSegZ -= addType2(zStart);
                 else if (type === 3) nextSegZ -= addType3(zStart);
                 else nextSegZ -= addType4(zStart);
-                // 全宽板（类型1/4）上按节拍概率生成金币串
-                if (type === 1 || type === 4) spawnCoinLine(zStart - segLen / 2);
+                // 全宽板（类型1/4）中线生成金币串（类型2/3 在各自 addType 内于安全色块上方生成）
+                if (type === 1 || type === 4) spawnCoinLine(zStart - segLen / 2, 0, false);
             }
         }
 
@@ -1499,6 +1541,7 @@
 
         function triggerCombo() {
             comboCount++;
+            comboTextEl.style.color = '#ffffff';  // 重置漏币惩罚的红色
             if (comboLife <= 0) {
                 // 新弹出文字
                 comboTextEl.textContent = Math.random() < 0.8 ? 'PERFECT' : 'Great';
@@ -2459,6 +2502,10 @@
                         coinDisplayEl.textContent = '🪙 ' + coinCount;
                         spawnCoinBurst(sphere.position.x, sphere.position.y, 0);
                         playUiSound('coin');
+                        // 金币奖励：+1 连击（通关提速），并计入所在串的收集统计（整串未收集才惩罚）
+                        const st = coinLineStats.get(c.userData.lineId);
+                        if (st) st.collected++;
+                        triggerCombo();
                         try { window.__telemetry.track('coin_collect', { level: currentLevel, coins: coinCount }); } catch (_) {}
                     } else {
                         c.rotation.y += dt * 3;
