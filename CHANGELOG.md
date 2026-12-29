@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-29
+
+### 变更
+
+- 复活广告段的 10 秒 BGM 替换为《流浪地球2》配乐《开启新征程2》（`New Journey2 (Re-Mix)`，作曲：阿鲲）的高潮 10 秒片段（`public/ad-bgm.mp3`，含淡入淡出）：
+  - 广告视频静音播放画面，广告段播放 `ad-bgm.mp3`，10 秒倒计时结束时同步停止并恢复原背景音乐
+  - 广告 BGM 跟随全局静音开关（M 键 / 静音按钮）；中途返回选关时立即停止广告配乐与视频
+  - 音频取自 Apple Music 官方试听流（曲段 9.8s–19.8s），仅供个人学习交流，版权归原作者/唱片公司所有
+
 ## [1.3.0] - 2026-08-05
 
 ### 新增
@@ -103,7 +112,8 @@
 - 跨设备兼容：采用 IIFE 格式 + JS 内联，手机/电脑均可直接打开即玩
 - 手机端渲染问题：关卡卡片改为静态 HTML，脚本移至 body 末尾
 
-[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/zhihanzhe/ball-game/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/zhihanzhe/ball-game/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/zhihanzhe/ball-game/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/zhihanzhe/ball-game/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/zhihanzhe/ball-game/compare/v1.1.1...v1.1.2

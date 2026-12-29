@@ -160,6 +160,8 @@
     </div>
     <!-- 背景音乐 -->
     <audio id="bg-music" src="bgm.mp3" loop preload="auto" style="display:none;"></audio>
+    <!-- 广告段配乐：《开启新征程2》(New Journey2 (Re-Mix)) 10s 片段，作曲：阿鲲 -->
+    <audio id="ad-bgm" src="ad-bgm.mp3" preload="auto" style="display:none;"></audio>
     <!-- ========== 遥测模块 ========== -->
     <script>
 (function() {
@@ -1026,6 +1028,8 @@
             document.getElementById('win-overlay').style.display = 'none';
             document.getElementById('ad-overlay').style.display = 'none';
             if (adTimer) { clearInterval(adTimer); adTimer = null; }
+            stopAdBgm();
+            document.getElementById('ad-video').pause();
             gameStarted = false;
             gameOver = false;
             gameWon = false;
@@ -1506,6 +1510,7 @@
         const levelSubEl  = document.getElementById('level-sub');
         // === 背景音乐（缓存引用，避免重复DOM查询） ===
         const bgmEl = document.getElementById('bg-music');
+        const adBgmEl = document.getElementById('ad-bgm');
 
         // 暂停切换（Esc / P）
         function togglePause() {
@@ -1522,12 +1527,14 @@
             muted = !muted;
             try { localStorage.setItem('ball-game-muted', muted ? '1' : '0'); } catch (_) {}
             if (bgmEl) bgmEl.muted = muted;
+            if (adBgmEl) adBgmEl.muted = muted;
             if (masterGain) masterGain.gain.value = muted ? 0 : 1;
             document.getElementById('mute-btn').textContent = muted ? '🔇' : '🔊';
             playUiSound('mute');
         }
         document.getElementById('mute-btn').addEventListener('click', toggleMute);
         if (bgmEl) bgmEl.muted = muted;
+        if (adBgmEl) adBgmEl.muted = muted;
         document.getElementById('mute-btn').textContent = muted ? '🔇' : '🔊';
 
         function updateLevelDisplay() {
@@ -1904,6 +1911,10 @@
         }
 
         let adTimer = null;
+        function stopAdBgm() {
+            if (adBgmEl) { adBgmEl.pause(); adBgmEl.currentTime = 0; }
+        }
+
         function showAd() {
             try { window.__telemetry.track('ad_watch_start', { level: currentLevel, distance: plankGroup.position.z }); } catch (_) {}
             const adOverlay = document.getElementById('ad-overlay');
@@ -1913,10 +1924,17 @@
             let remaining = 10;
             adCountdownEl.textContent = remaining;
             adVideo.currentTime = 0;
-            adVideo.muted = false;
-            adVideo.volume = 1.0;
-            // 暂停背景音乐
+            // 广告视频静音（只保留画面），广告声音替换为《开启新征程2》10s 配乐
+            adVideo.muted = true;
+            adVideo.volume = 0;
+            // 暂停背景音乐，播放广告段专属配乐（10 秒，与倒计时同步）
             if (bgmEl) { bgmEl.pause(); }
+            stopAdBgm();
+            if (adBgmEl) {
+                adBgmEl.muted = muted;
+                adBgmEl.volume = 1.0;
+                adBgmEl.play().catch(function(){});
+            }
             const playPromise = adVideo.play();
             if (playPromise) playPromise.catch(() => {});
             if (adTimer) clearInterval(adTimer);
@@ -1927,6 +1945,7 @@
                     clearInterval(adTimer);
                     adTimer = null;
                     adVideo.pause();
+                    stopAdBgm();
                     adOverlay.style.display = 'none';
                     try { window.__telemetry.track('ad_completed', { level: currentLevel, distance: plankGroup.position.z }); } catch (_) {}
                     resumeGame();
